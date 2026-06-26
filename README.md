@@ -22,7 +22,8 @@ vibecode-audit/
     ├── fase2-seguranca.md            # S1–S7: secrets, API, OWASP 2025, RLS, supply chain, IA
     ├── fase3-arquitetura.md          # A1–A2: observabilidade, microservices
     ├── checklist-pre-deploy.md       # Portão final antes de produção
-    ├── loop-rechecagem.md            # Loop de notas (rubrica + scorecard)
+    ├── validacao-modular.md          # Portão de regressão: valida que a mudança não quebra o módulo
+    ├── loop-rechecagem.md            # Loop de notas (rubrica + scorecard + trava de regressão)
     └── fontes.md                     # Fontes oficiais (OWASP, CISA, estudos)
 
 vibecode-audit.skill                  # Skill empacotada, pronta para instalar
@@ -75,8 +76,9 @@ Aqui o foco é encontrar o que já está quebrado. Não tente arrumar tudo de um
    ```
    (Sim, segurança antes de qualidade em projeto legado — inverte a ordem padrão.)
 
-3. **Ao terminar, rode o Loop de Rechecagem** para garantir que as correções realmente
-   ficaram boas (média ≥ 8).
+3. **Valide cada módulo alterado** (baseline antes, revalidação depois) e, ao terminar,
+   rode o **Loop de Rechecagem** para garantir que as correções ficaram boas (média ≥ 8)
+   **e não quebraram nada** (sem regressões).
 
 4. **Rode o Checklist Pré-Deploy** antes de subir qualquer correção para produção.
 
@@ -98,6 +100,9 @@ re-audita o próprio trabalho, dá notas e refaz o que ficou fraco.
 5. **Máximo de 4 iterações** — depois para automaticamente com as últimas melhorias
 6. **Trava de segurança:** 1 achado CRÍTICO pendente em módulo de segurança limita a
    nota daquele módulo a no máximo 3 (segurança não admite média)
+7. **Trava de regressão:** se a validação modular mostrar que um fluxo que funcionava
+   parou de funcionar após a correção, o módulo é limitado a no máximo 3 e o loop **não
+   encerra** enquanto houver regressão aberta — mesmo com média ≥ 8 (ver abaixo)
 
 **Rubrica de notas:**
 
@@ -108,10 +113,33 @@ re-audita o próprio trabalho, dá notas e refaz o que ficou fraco.
 | 8 | Só baixos, ou no máximo 1 médio |
 | 6–7 | 1+ médios pendentes |
 | 4–5 | 1+ altos pendentes |
-| 1–3 | 1+ críticos pendentes |
+| 1–3 | 1+ críticos pendentes · **ou regressão funcional aberta** |
 
-O agent emite um **scorecard** a cada iteração (tabela módulo | nota | achados + média).
-Veja o prompt pronto do loop em `references/loop-rechecagem.md`.
+O agent emite um **scorecard** a cada iteração (tabela módulo | nota | regressão | achados
++ média). Veja o prompt pronto do loop em `references/loop-rechecagem.md`.
+
+---
+
+## 🛡️ Portão de Regressão — não quebrar o que já funciona
+
+A rubrica acima mede **postura de segurança**, não se a mudança **quebrou** a aplicação.
+Hardening pode tirar 10/10 em segurança e ainda derrubar login, salvamento ou o
+carregamento de um asset (já aconteceu: `forbidNonWhitelisted: true`, middleware CSRF
+global, `connect-src 'self'` com API em outra origem, `internal` em `/uploads/`).
+
+Por isso, **toda alteração passa por validação modular** antes de ser aceita:
+
+1. **BASELINE** — antes de mudar, prove os fluxos felizes que o módulo já entrega
+   (login, criar/salvar reenviando o objeto inteiro, listar, upload/download).
+2. **ALTERAR** — aplique as correções. Mudança em arquivo global (ValidationPipe,
+   middleware, CSP, Nginx, `package.json`) marca **todos** os módulos dependentes.
+3. **REVALIDAR** — rode os mesmos fluxos contra o **artefato em execução** (serviço
+   reiniciado, frontend reconstruído). Fluxo que passava e agora falha = **regressão**:
+   conserte ou **reverta** antes de prosseguir.
+
+> Segurança não vale nota se o módulo parou de funcionar. Detalhes, checklist de mudanças
+> de alto risco e receitas de smoke test em
+> [`references/validacao-modular.md`](vibecode-audit/references/validacao-modular.md).
 
 ---
 
@@ -122,9 +150,12 @@ Cole no seu agent (o prompt completo está em `SKILL.md`):
 ```
 Conduza uma auditoria completa de segurança e qualidade deste projeto alinhada ao
 OWASP Top 10:2025. Trate todo o código como não confiável até prova de segurança.
-ETAPA 1: execute os módulos Q1–Q7, S1–S7, A1 na ordem, aplicando correções.
-ETAPA 2: entre no Loop de Rechecagem — dê nota 0–10 por módulo (rubrica de severidade),
-calcule a média, refaça os módulos < 8, repita até média ≥ 8 ou 4 iterações.
+ETAPA 1: execute os módulos Q1–Q7, S1–S7, A1 na ordem. Para cada módulo: capture o
+BASELINE (fluxos que já funcionam), aplique as correções e REVALIDE (os fluxos do
+baseline continuam passando). Regressão funcional bloqueia — conserte ou reverta.
+ETAPA 2: entre no Loop de Rechecagem — dê nota 0–10 por módulo (rubrica de severidade +
+trava de regressão), calcule a média, refaça os módulos < 8 e os com regressão, repita
+até média ≥ 8 sem regressões ou 4 iterações.
 ETAPA 3: rode o Checklist Pré-Deploy como portão final.
 ```
 

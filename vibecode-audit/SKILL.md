@@ -27,15 +27,19 @@ Nunca pule para Arquitetura antes de resolver Segurança.
 
 1. Escolha um módulo, uma fase, ou declare "AUDIT COMPLETO COM LOOP"
 2. Cole o prompt do módulo no seu agent (Cursor, Windsurf, Claude Code, etc.)
-3. Aplique as correções, faça commit ao fim de cada fase
-4. Ao terminar os módulos, **execute sempre o Loop de Rechecagem** (garante média ≥ 8)
-5. Antes do deploy, rode o **Checklist Pré-Deploy** como portão final
+3. **Capture o BASELINE** do módulo (o que já funciona) antes de mudar — ver `validacao-modular.md`
+4. Aplique as correções, faça commit ao fim de cada fase
+5. **REVALIDE o módulo** (portão de regressão): prove que os fluxos do baseline continuam
+   passando. Regressão funcional = bloqueio, não importa a nota de segurança.
+6. Ao terminar os módulos, **execute sempre o Loop de Rechecagem** (garante média ≥ 8)
+7. Antes do deploy, rode o **Checklist Pré-Deploy** como portão final
 
 Arquivos de referência (leia conforme a fase):
 - `references/fase1-qualidade.md` — Módulos Q1 a Q7
 - `references/fase2-seguranca.md` — Módulos S1 a S7 (OWASP 2025)
 - `references/fase3-arquitetura.md` — Módulos A1, A2
 - `references/checklist-pre-deploy.md` — Portão final antes de produção
+- `references/validacao-modular.md` — Portão de regressão por módulo (OBRIGATÓRIO a cada alteração)
 - `references/loop-rechecagem.md` — Loop de notas e rechecagem (OBRIGATÓRIO ao final)
 - `references/fontes.md` — Fontes oficiais verificáveis (OWASP, CISA, estudos)
 
@@ -90,6 +94,31 @@ Qualquer item 🔴 CRÍTICO em falha = DEPLOY BLOQUEADO.
 
 ---
 
+## PORTÃO DE REGRESSÃO (obrigatório a cada alteração)
+
+A rubrica de notas mede *postura de segurança*, não se a mudança **quebrou o que já
+funcionava**. Uma correção pode tirar 10/10 em segurança e ainda derrubar login, save ou
+o carregamento de um asset. Por isso, **toda alteração passa por validação modular**:
+
+1. **BASELINE** — antes de mudar um módulo, registre e prove os fluxos felizes que ele já
+   entrega (login, criar/salvar reenviando o objeto inteiro, listar, upload/download).
+2. **ALTERAR** — aplique as correções (Q*/S*/A*). Mudança em arquivo global
+   (`main.ts`/ValidationPipe, middleware, CSP, Nginx, `package.json`) marca **todos** os
+   módulos dependentes como afetados.
+3. **REVALIDAR** — rode os mesmos fluxos do baseline contra o **artefato em execução**
+   (serviço reiniciado, frontend reconstruído). Qualquer fluxo que passava e agora falha é
+   **REGRESSÃO = CRÍTICO**: conserte ou reverta antes de prosseguir.
+
+Mudanças de alto risco que **exigem** revalidação (as que mais quebram apps): pipe de
+validação global, novo middleware (CSRF/auth/CORS), CSP/origens, proxy reverso/assets,
+env/URLs de API, bump major de dependência, auth/sessão. Detalhes, receitas de smoke test
+e o override de nota em `references/validacao-modular.md`.
+
+> Segurança não vale nota se o módulo parou de funcionar. O loop **não encerra** enquanto
+> houver qualquer REGRESSÃO aberta, mesmo com média ≥ 8,0.
+
+---
+
 ## LOOP DE RECHECAGEM (obrigatório ao final)
 
 Após executar os módulos, o agent NÃO encerra. Ele re-audita o próprio trabalho,
@@ -119,7 +148,13 @@ ETAPA 1 — EXECUÇÃO. Para cada módulo na ordem abaixo:
   2. Liste os problemas com localização exata (arquivo:linha) e severidade
      (CRÍTICO/ALTO/MÉDIO/BAIXO)
   3. Forneça a correção concreta de cada problema
-  4. Aplique as correções e confirme ao terminar o módulo
+  4. BASELINE: antes de aplicar, registre e prove os fluxos felizes que o módulo já
+     entrega (login, criar/salvar com objeto completo, listar, upload/download).
+  5. Aplique as correções. Mudança em arquivo global (ValidationPipe, middleware, CSP,
+     Nginx, package.json) marca TODOS os módulos dependentes como afetados.
+  6. REVALIDE: rode os mesmos fluxos do baseline contra o artefato em execução
+     (serviço reiniciado / frontend reconstruído). Se um fluxo que passava agora falha =
+     REGRESSÃO: conserte ou reverta antes de prosseguir. Confirme ao terminar o módulo.
 
 ORDEM:
 [ ] Q1 Dead Code  [ ] Q2 Duplicação  [ ] Q6 TypeScript  [ ] Q7 Hooks
@@ -135,14 +170,18 @@ ETAPA 2 — LOOP DE RECHECAGEM (após executar todos os módulos):
      10=zero achados · 9=só 1-2 BAIXOS · 8=só BAIXOS ou 1 MÉDIO ·
      6-7=MÉDIOS pendentes · 4-5=ALTOS pendentes · 1-3=CRÍTICOS pendentes.
      TRAVA: em módulo de segurança, 1 CRÍTICO pendente limita a nota a no máx 3.
-  3. Calcule a MÉDIA = soma ÷ nº de módulos. Emita o SCORECARD (tabela módulo|nota|
-     achados + média + iteração atual de 4).
-  4. DECISÃO:
-     - média ≥ 8,0 → declare CONCLUÍDO e pare.
+  3. TRAVA DE REGRESSÃO: se a revalidação mostrar um fluxo que passava no baseline e agora
+     falha, o módulo recebe nota máx. 3 e é marcado REGRESSÃO — independe da segurança.
+  4. Calcule a MÉDIA = soma ÷ nº de módulos. Emita o SCORECARD (tabela módulo|nota|
+     regressão|achados + média + iteração atual de 4).
+  5. DECISÃO:
+     - média ≥ 8,0 E nenhuma REGRESSÃO aberta → declare CONCLUÍDO e pare.
+     - houver REGRESSÃO aberta → refaça primeiro os módulos com regressão (prioridade
+       máxima), mesmo que a média já seja ≥ 8,0; volte ao passo 1.
      - média < 8,0 e ainda há iterações → refaça SÓ os módulos com nota < 8, corrigindo
        o que derrubou a nota; volte ao passo 1.
      - 4 iterações atingidas → PARE com as últimas melhorias e liste explicitamente
-       quais módulos ficaram abaixo de 8 e por quê (para decisão humana).
+       quais módulos ficaram abaixo de 8 ou com regressão e por quê (para decisão humana).
 
 ETAPA 3 — Rode o Checklist Pré-Deploy como portão final.
 
