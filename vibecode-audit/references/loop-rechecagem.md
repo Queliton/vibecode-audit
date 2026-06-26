@@ -44,6 +44,13 @@ achado CRÍTICO não resolvido limita a nota a no máximo 3, independentemente d
 Segurança não admite média — uma credencial exposta não é "compensada" por bom código
 em outra área. Por isso a trava por módulo (<8 refaz) existe além da média.
 
+**Trava de regressão (override):** Se a validação modular (ver `validacao-modular.md`)
+mostrar que um fluxo que passava no BASELINE agora **falha** após as alterações, o módulo
+recebe nota máxima **3** e é marcado como **REGRESSÃO** — independentemente da postura de
+segurança/qualidade. Regressão funcional é tão grave quanto um CRÍTICO de segurança: de
+nada adianta um módulo "seguro" que parou de salvar, logar ou carregar. O loop **não pode
+ser declarado CONCLUÍDO** enquanto houver qualquer REGRESSÃO aberta, mesmo com média ≥ 8,0.
+
 ---
 
 ## Formato do Scorecard
@@ -52,22 +59,23 @@ Ao final de cada iteração, o agent DEVE emitir este scorecard antes de decidir
 continua ou encerra:
 
 ```
-╔══════════════════════════════════════════════════════════════╗
-║  SCORECARD — Iteração N de 4                                   ║
-╠══════════════════════════════════════════════════════════════╣
-║  Módulo                          │ Nota │ Achados pendentes    ║
-║  ────────────────────────────────┼──────┼───────────────────── ║
-║  Q1 Dead Code                    │ 9.0  │ 1 baixo              ║
-║  Q2 Duplicação                   │ 8.0  │ 1 médio              ║
-║  ...                             │ ...  │ ...                  ║
-║  S5 Supabase RLS                 │ 3.0  │ 1 CRÍTICO (RLS off)  ║
-║  ────────────────────────────────┼──────┼───────────────────── ║
-║  MÉDIA FINAL                     │ 7.4  │                      ║
-╠══════════════════════════════════════════════════════════════╣
-║  Status: ABAIXO DO ALVO (8.0)                                  ║
-║  Módulos a refazer nesta rodada: S5 (e qualquer outro < 8)    ║
-║  Iterações restantes: 3                                        ║
-╚══════════════════════════════════════════════════════════════╝
+╔════════════════════════════════════════════════════════════════════════╗
+║  SCORECARD — Iteração N de 4                                             ║
+╠════════════════════════════════════════════════════════════════════════╣
+║  Módulo                  │ Nota │ Regressão │ Achados pendentes          ║
+║  ────────────────────────┼──────┼───────────┼─────────────────────────── ║
+║  Q1 Dead Code            │ 9.0  │ não       │ 1 baixo                    ║
+║  Q2 Duplicação           │ 8.0  │ não       │ 1 médio                    ║
+║  ...                     │ ...  │ ...       │ ...                        ║
+║  S4 Proteção React/Node  │ 3.0  │ SIM ❌    │ PUT full -> 400 (era 200)  ║
+║  S5 Supabase RLS         │ 3.0  │ não       │ 1 CRÍTICO (RLS off)        ║
+║  ────────────────────────┼──────┼───────────┼─────────────────────────── ║
+║  MÉDIA FINAL             │ 7.4  │           │                            ║
+╠════════════════════════════════════════════════════════════════════════╣
+║  Status: ABAIXO DO ALVO (8.0) + 1 REGRESSÃO ABERTA → NÃO PODE CONCLUIR   ║
+║  Refazer (prioridade): S4 (regressão), depois S5 e demais < 8           ║
+║  Iterações restantes: 3                                                  ║
+╚════════════════════════════════════════════════════════════════════════╝
 ```
 
 ---
@@ -76,31 +84,41 @@ continua ou encerra:
 
 ```
 iteracao = 1
+para cada modulo no escopo:
+    baseline[modulo] = smoke_test(modulo)   # captura o que JÁ funciona antes de mudar
 executar_todos_os_modulos_do_escopo()
 
 enquanto iteracao <= 4:
     notas = {}
+    regressao = {}
     para cada modulo no escopo:
-        achados = rechecar(modulo)          # re-audita o trabalho feito
-        notas[modulo] = pontuar(achados)    # aplica a rubrica objetiva
+        achados = rechecar(modulo)                   # re-audita o trabalho feito
+        depois  = smoke_test(modulo)                 # contra o artefato em execução
+        regressao[modulo] = fluxos_que_quebraram(baseline[modulo], depois)
+        notas[modulo] = pontuar(achados)             # aplica a rubrica objetiva
+        se regressao[modulo]:
+            notas[modulo] = min(notas[modulo], 3)    # trava de regressão (override)
 
     media = soma(notas.valores) / quantidade(notas)
-    emitir_scorecard(notas, media, iteracao)
+    ha_regressao = qualquer(regressao[m] para m em regressao)
+    emitir_scorecard(notas, regressao, media, iteracao)
 
-    se media >= 8.0:
-        encerrar("CONCLUÍDO — média " + media)
+    se media >= 8.0 e nao ha_regressao:
+        encerrar("CONCLUÍDO — média " + media + ", sem regressões")
         parar
 
-    modulos_fracos = [m para m em notas se notas[m] < 8.0]
+    # regressão tem prioridade máxima; depois, os módulos com nota < 8
+    modulos_a_refazer = [m para m em notas se regressao[m]] + \
+                        [m para m em notas se notas[m] < 8.0 e nao regressao[m]]
 
     se iteracao == 4:
         encerrar("LIMITE DE 4 ITERAÇÕES ATINGIDO — entregando estado atual")
-        listar_modulos_abaixo_do_alvo(modulos_fracos)
+        listar_modulos_abaixo_do_alvo_ou_com_regressao(modulos_a_refazer)
         parar
 
-    # refaz só os fracos, ajustando o que derrubou a nota
-    para cada modulo em modulos_fracos:
-        ajustar(modulo, foco=achados_pendentes_do_modulo)
+    para cada modulo em modulos_a_refazer:
+        # se segurança e contrato funcional forem inconciliáveis, REVERTER a alteração
+        ajustar_ou_reverter(modulo, foco=regressao[modulo] ou achados_pendentes_do_modulo)
 
     iteracao = iteracao + 1
 ```
@@ -115,7 +133,10 @@ Você acabou de executar os módulos de auditoria. Agora entre no LOOP DE RECHEC
 REGRAS:
 1. Re-audite cada módulo que você executou (não confie no trabalho anterior —
    verifique o estado ATUAL do código após suas correções).
-2. Para cada módulo, classifique os achados pendentes por severidade
+2. REVALIDE cada módulo afetado: rode os mesmos fluxos felizes do BASELINE contra o
+   artefato em execução (serviço reiniciado / frontend reconstruído). Um fluxo que
+   passava e agora falha = REGRESSÃO.
+3. Para cada módulo, classifique os achados pendentes por severidade
    (CRÍTICO/ALTO/MÉDIO/BAIXO) e atribua nota de 0 a 10 usando esta rubrica:
    - 10: zero achados
    - 9: só 1-2 achados BAIXOS
@@ -123,17 +144,23 @@ REGRAS:
    - 6-7: 1+ MÉDIOS pendentes
    - 4-5: 1+ ALTOS pendentes
    - 1-3: 1+ CRÍTICOS pendentes
-   TRAVA: em módulos de segurança, 1 CRÍTICO pendente limita a nota a no máximo 3.
-3. Calcule a MÉDIA FINAL = soma das notas ÷ número de módulos.
-4. Emita o SCORECARD completo (tabela com módulo, nota e achados pendentes + média).
-5. DECISÃO:
-   - Se média >= 8.0: declare CONCLUÍDO e pare.
+   TRAVA SEGURANÇA: em módulos de segurança, 1 CRÍTICO pendente limita a nota a no máx 3.
+   TRAVA REGRESSÃO: qualquer fluxo do baseline que quebrou limita a nota a no máx 3 e
+   marca o módulo como REGRESSÃO (independe da severidade dos achados).
+4. Calcule a MÉDIA FINAL = soma das notas ÷ número de módulos.
+5. Emita o SCORECARD completo (módulo, nota, regressão SIM/não, achados pendentes + média).
+6. DECISÃO:
+   - Se média >= 8.0 E nenhuma REGRESSÃO aberta: declare CONCLUÍDO e pare.
+   - Se houver REGRESSÃO aberta: refaça PRIMEIRO os módulos com regressão (prioridade
+     máxima), mesmo que a média já seja ≥ 8,0. Se a correção de segurança for
+     inconciliável com o contrato funcional, REVERTA a alteração e registre como
+     "requer decisão humana". Depois volte ao passo 1.
    - Se média < 8.0 e ainda há iterações (máx 4): refaça SOMENTE os módulos com
      nota < 8, corrigindo especificamente os achados que derrubaram a nota. Depois
      volte ao passo 1 (nova rechecagem).
    - Se já completou 4 iterações: PARE automaticamente, entregue o estado atual com
      as últimas melhorias, e liste explicitamente quais módulos ficaram abaixo de 8
-     e por quê (para decisão humana).
+     ou com regressão e por quê (para decisão humana).
 
 Comece a rechecagem agora. Seja rigoroso: o objetivo é segurança de produção real,
 não passar no próprio teste.
