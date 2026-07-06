@@ -21,6 +21,10 @@ Mudanças principais vs. 2021: Security Misconfiguration subiu de #5 para #2; Su
 Chain Failures (A03) e Mishandling of Exceptional Conditions (A10) são categorias
 novas; SSRF foi consolidado em A01; Injection caiu de #3 para #5.
 
+## LGPD (Lei Geral de Proteção de Dados)
+- Texto oficial da Lei 13.709/2018: https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm
+- ANPD (Autoridade Nacional de Proteção de Dados): https://www.gov.br/anpd/pt-br
+
 ## Supply Chain / npm
 - CISA — alerta de comprometimento do ecossistema npm (Shai-Hulud):
   https://www.cisa.gov/news-events/alerts/2025/09/23/widespread-supply-chain-compromise-impacting-npm-ecosystem

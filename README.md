@@ -176,7 +176,8 @@ S4 Proteção React/Node · S5 Supabase RLS · S6 Supply Chain · S7 Riscos de c
 ## 📚 Fontes
 
 Recomendações baseadas no OWASP Top 10:2025 (oficial), alertas da CISA sobre supply
-chain npm, e estudos de segurança de código gerado por IA (Veracode, CSA, Georgia Tech).
+chain npm, estudos de segurança de código gerado por IA (Veracode, CSA, Georgia Tech)
+e a LGPD (Lei 13.709/2018) para os pontos de minimização de dados pessoais.
 Links verificáveis em [`references/fontes.md`](vibecode-audit/references/fontes.md).
 
 ---
