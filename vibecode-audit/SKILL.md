@@ -111,8 +111,9 @@ o carregamento de um asset. Por isso, **toda alteração passa por validação m
 
 Mudanças de alto risco que **exigem** revalidação (as que mais quebram apps): pipe de
 validação global, novo middleware (CSRF/auth/CORS), CSP/origens, proxy reverso/assets,
-env/URLs de API, bump major de dependência, auth/sessão. Detalhes, receitas de smoke test
-e o override de nota em `references/validacao-modular.md`.
+env/URLs de API, bump major de dependência, auth/sessão, limite de tamanho do corpo da
+requisição. Detalhes, receitas de smoke test e o override de nota em
+`references/validacao-modular.md`.
 
 > Segurança não vale nota se o módulo parou de funcionar. O loop **não encerra** enquanto
 > houver qualquer REGRESSÃO aberta, mesmo com média ≥ 8,0.
