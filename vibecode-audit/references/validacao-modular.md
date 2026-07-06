@@ -26,6 +26,7 @@ Mudanças de hardening que aumentam a nota mas quebram o app em produção:
 | `location /uploads/ { internal; }` no Nginx | bloqueia acesso direto | logos/assets públicos param de carregar |
 | Bump major de dependência (ex.: `serve-static`, `multer`, `path-to-regexp`) | corrige CVE | quebra de API interna / `TypeError` em runtime |
 | Troca de `NEXT_PUBLIC_API_URL` p/ HTTPS sem rebuild | tira mixed content | bundle antigo continua apontando p/ URL velha |
+| Limite de tamanho do corpo da requisição muito baixo (ex.: `express.json({ limit: '10kb' })`) | bloqueia payload massivo | upload legítimo em base64 / CSV bulk / formulário grande passa a receber **413** |
 
 Todas passariam despercebidas por uma rubrica que só olha severidade de vulnerabilidade.
 O portão de regressão existe para pegá-las **no módulo, na hora**, e não em produção.
@@ -109,6 +110,9 @@ Se a skill aplicou qualquer um destes, a revalidação do(s) módulo(s) afetado(
 - [ ] **Bump major de dependência**: suba o serviço e exercite o caminho que usa a lib
       (upload, e-mail, parsing, rotas). Major bump pode quebrar API interna em runtime.
 - [ ] **Auth / sessão / hashing**: teste login fim-a-fim e uma rota protegida após a mudança.
+- [ ] **Limite de tamanho do corpo da requisição** (body-parser/`express.json` limit):
+      teste o maior payload **legítimo** que o app já aceita hoje (upload em base64, CSV
+      bulk, formulário grande) — não só o ataque que você quer bloquear.
 
 ---
 
