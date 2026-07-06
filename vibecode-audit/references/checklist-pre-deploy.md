@@ -45,7 +45,9 @@ CONFIGURAÇÃO E HEADERS (OWASP A02 — #2)
 AUTENTICAÇÃO (OWASP A07)
 [ ] 🔴 Senhas com hash forte (bcrypt/argon2, nunca MD5/SHA1)
 [ ] 🟡 Rate limiting em login/register/password-reset
+[ ] 🟡 Rate limit global por IP configurado (anti-DoS, não só nas rotas de auth)
 [ ] 🟡 Tokens/sessões expiram
+[ ] 🟡 Token de sessão em Cookie HttpOnly + Secure + SameSite (não em LocalStorage/SessionStorage)
 [ ] 🟢 MFA disponível para contas sensíveis
 
 SUPPLY CHAIN (OWASP A03 — NOVO)
