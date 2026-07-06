@@ -125,6 +125,17 @@ React/Node. Examine o código e identifique vulnerabilidades nestas categorias:
    Para cada caso: mostre o endpoint vulnerável e a correção com checagem de auth.uid()
    ou middleware de autorização no servidor.
 
+   CORREÇÃO OBRIGATÓRIA PARA IDOR/BOLA (não basta identificar — aplique):
+   - Mapeie todo endpoint que recebe um ID como parâmetro (ex: /users/:id, /orders/:id)
+     e confirme se a query busca o registro SÓ pelo ID do recurso — essa é a causa raiz.
+   - Corrija a query (SQL/ORM) para buscar SEMPRE pelo ID do recurso E TAMBÉM pelo ID
+     do usuário autenticado no token (ex: WHERE id = :resourceId AND user_id = :authUserId).
+   - Quando o recurso pertencer a outro usuário, faça early return com 403 Forbidden
+     antes de tocar no dado — nunca deixe a checagem para depois da leitura/escrita.
+   - Para recursos sensíveis com ID sequencial (1, 2, 3...), sugira migrar para UUID v4
+     como camada extra contra adivinhação de recursos (defesa em profundidade — não
+     substitui a checagem de dono acima, é complementar).
+
 2. INJECTION (A05):
    - SQL Injection: queries construídas por concatenação de string ou template literals
      com input do usuário (ex: `SELECT * FROM users WHERE id = ${userId}`)
@@ -145,6 +156,10 @@ React/Node. Examine o código e identifique vulnerabilidades nestas categorias:
    - Content-Security-Policy (CSP) — sem 'unsafe-inline'/'unsafe-eval'
    - X-Frame-Options · X-Content-Type-Options: nosniff
    - Strict-Transport-Security (HSTS) · Referrer-Policy · Permissions-Policy
+   - X-XSS-Protection: NÃO recomende habilitá-lo — é obsoleto (Chrome/Edge removeram o
+     suporte) e em alguns casos histórico chegou a introduzir vulnerabilidade própria.
+     Se encontrado no código, não é achado (não atrapalha), mas a defesa real contra XSS
+     é a CSP acima, não este header.
    Verifique também: endpoints de debug habilitados em produção, mensagens de erro
    verbosas vazando stack trace ao cliente, CORS permissivo demais (Access-Control-
    Allow-Origin: *), credenciais default não alteradas.
@@ -192,12 +207,37 @@ Aplique proteção em profundidade verificando:
 
 4. AUTHENTICATION FAILURES (A07):
    - Senhas têm política mínima (tamanho, não estar em listas de vazamento)?
-   - Há rate limiting em login/register/password-reset?
    - Proteção contra enumeração de usuários (respostas idênticas para user inválido
      e senha errada)?
    - Sessões/tokens JWT expiram? Há refresh token rotation?
    - MFA disponível para contas sensíveis?
-   Forneça implementação de rate limiting e hardening de autenticação.
+
+   RATE LIMITING (força bruta, credential stuffing, abuso de recursos):
+   - Identifique as rotas públicas mais críticas (login, reset de senha, criação de
+     conta, envio de e-mail) e também o volume global da API.
+   - Implemente com Redis quando houver múltiplas instâncias (ambiente distribuído),
+     ou em memória para instância única.
+   - Regra de login: máx. 5 tentativas erradas por IP em 15 minutos (bloqueio
+     temporário). Regra global: máx. 100 requisições por minuto por IP (anti-DoS).
+   - Ao exceder o limite, responda HTTP 429 Too Many Requests com os headers
+     X-RateLimit-Limit, X-RateLimit-Remaining e Retry-After.
+
+   ARMAZENAMENTO DE TOKEN — HttpOnly Cookie vs LocalStorage (defesa contra XSS):
+   - Token de sessão salvo em LocalStorage/SessionStorage é legível por qualquer script
+     injetado via XSS — trate como achado se encontrado (identifique onde o frontend
+     salva o token hoje e a rota de login/renovação no backend).
+   - A rota de login deve setar o token em Cookie HttpOnly + Secure + SameSite=Strict
+     (o JavaScript do client nunca acessa o valor diretamente).
+   - Configure CORS para aceitar credenciais (credentials: true) com origin explícito
+     (nunca Access-Control-Allow-Origin: * combinado com credentials: true).
+   - Logout deve destruir o cookie no servidor (Set-Cookie com Max-Age=0), não apenas
+     limpar estado no client.
+   - No frontend, remova qualquer manipulação de token via LocalStorage/SessionStorage
+     e configure o cliente HTTP (Axios/Fetch) para enviar cookies automaticamente
+     (withCredentials: true / credentials: 'include').
+
+   Forneça a implementação completa de rate limiting e a migração de autenticação para
+   cookies HttpOnly.
 
 5. HEADERS COMPLEMENTARES:
    - X-Content-Type-Options: nosniff ativo?
