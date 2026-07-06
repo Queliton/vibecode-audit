@@ -169,7 +169,27 @@ React/Node. Examine o código e identifique vulnerabilidades nestas categorias:
    - Campos sem validação no frontend E no backend (nunca confie só no frontend)
    - Dados usados sem sanitização (trim, tipo, tamanho, formato)
    - Upload de arquivos sem validação de tipo MIME e tamanho
-   Forneça schema de validação (ex: Zod/Joi) para cada entrada.
+   - VALIDAÇÃO ABSOLUTA NO BACKEND: todo campo (ex: CPF, nome, e-mail) deve ter
+     comprimento máximo, tipo e formato validados no controller/model da API, mesmo
+     que o frontend já valide (maxlength de HTML é cosmético — qualquer requisição
+     direta via curl/Postman/script ignora o frontend inteiro).
+   - ESGOTAMENTO DE RECURSOS (buffer overflow / travamento de banco): teste o envio
+     de payloads massivos (ex: string de 50.000 caracteres num campo de nome/CPF) e
+     confirme que a API rejeita ANTES de processar ou gravar. Configure limite de
+     tamanho do corpo da requisição no servidor (ex: express.json({ limit: '100kb' }))
+     além do limite por campo no schema de validação — são duas camadas, não uma só.
+   Forneça schema de validação (ex: Zod/Joi) com os limites de tamanho explícitos por
+   campo, e contraste um endpoint "ingênuo" (confia no maxlength do frontend) com a
+   versão "blindada" (valida absoluto no backend) para pelo menos um caso real do projeto.
+
+6. CONFORMIDADE DE DADOS PESSOAIS (LGPD — minimização):
+   - Formulários que capturam PII (CPF, nome, e-mail, MAC address — comum em Captive
+     Portal e autenticação de rede) coletam SÓ os campos com finalidade declarada?
+   - A validação de formato correta (e-mail bem-formado, CPF com dígitos válidos)
+     evita persistir dado inválido — que é achado de segurança E de conformidade ao
+     mesmo tempo.
+   - Isto não é auditoria jurídica de LGPD — é a camada técnica: dado errado ou além
+     do necessário é dado mal tratado nos dois sentidos.
 
 Para cada vulnerabilidade: arquivo, linha, categoria OWASP 2025, severidade
 (CRÍTICO/ALTO/MÉDIO), vetor de ataque em português, e código corrigido completo.

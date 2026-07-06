@@ -31,8 +31,15 @@ BANCO DE DADOS
 INJECTION E RENDERIZAÇÃO (OWASP A05)
 [ ] 🔴 Input do usuário sanitizado antes de renderizar (XSS)
 [ ] 🔴 dangerouslySetInnerHTML usa DOMPurify (se usado)
+[ ] 🔴 Limite de tamanho do corpo da requisição configurado no servidor (anti payload
+    massivo / esgotamento de recursos)
 [ ] 🟡 Sem eval() / Function() / pickle com dados não confiáveis
 [ ] 🟡 Validação de input no frontend E no backend (Zod/Joi)
+[ ] 🟡 Todo campo tem limite máximo de tamanho validado no backend (não só maxlength HTML)
+
+DADOS PESSOAIS (LGPD — minimização)
+[ ] 🟡 Formulário coleta só os campos com finalidade declarada (sem excesso de PII)
+[ ] 🟢 Campos de PII (CPF, e-mail, MAC address) validam formato antes de persistir
 
 CONFIGURAÇÃO E HEADERS (OWASP A02 — #2)
 [ ] 🔴 HTTPS forçado em produção
